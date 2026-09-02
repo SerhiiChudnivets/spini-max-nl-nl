@@ -1,7 +1,7 @@
 {
   "name": "spini-max-nl.nl",
   "site_name": "SpiniMax Casino | Bonus 150% tot €300",
-  "html_head": "",
+  "html_head": "<link rel=\"canonical\" href=\"http://spini-max-nl.nl/nl-nl\">\n<link rel=\"alternate\" href=\"http://spini-max-nl.nl/\" hreflang=\"nl\">\n<link rel=\"alternate\" href=\"http://spini-max-nl.nl/nl-nl\" hreflang=\"nl-NL\">\n<meta property=\"og:locale\" content=\"nl_NL\">\n<meta property=\"og:type\" content=\"website\">\n<meta property=\"og:title\" content=\"SpiniMax Casino | Bonus 150% tot €300\">\n<meta property=\"og:description\" content=\"Ontdek alles over Spinimax Casino. Lees onze uitgebreide review over de nieuwste gokkasten, exclusieve bonussen, iDEAL betaalmethoden en nog veel meer.\">\n<meta property=\"og:url\" content=\"spini-max-nl.nl\">\n<meta property=\"og:site_name\" content=\"SpiniMax\">\n<meta property=\"og:image\" content=\"http://spini-max-nl.nl//uploads/2c619392c3d7dbc3dca61ad076106ad2.webp\">",
   "url": "spini-max-nl.nl",
   "template": "tupchiy",
   "language_code": "nl",
@@ -292,9 +292,9 @@
       "question": "Moet ik mijn account direct na registratie verifiëren? "
     }
   ],
-  "_generated_at": "2026-09-02T14:37:33.154Z",
+  "_generated_at": "2026-09-02T14:42:51.071Z",
   "_version": "1.0.0",
   "content_alt": "spinimax bonus",
-  "_last_deploy": "2026-09-02T14:37:33.757Z",
-  "_deploy_trigger": "xvzwhm"
+  "_last_deploy": "2026-09-02T14:42:51.643Z",
+  "_deploy_trigger": "89n2hw"
 }
