@@ -686,7 +686,7 @@
   },
   "header_menu": [
     {
-      "link": "/play/",
+      "link": "/slots/",
       "label": "Slots",
       "submenu": [],
       "openInNewTab": false
@@ -710,16 +710,22 @@
       "openInNewTab": false
     },
     {
-      "link": "/play/",
-      "label": "Live Casino",
+      "link": "/login/",
+      "label": "Login",
       "submenu": [],
       "openInNewTab": false
     }
   ],
   "footer_menu": [
     {
-      "link": "/play/",
+      "link": "/about-us/",
       "label": "Over ons",
+      "submenu": [],
+      "openInNewTab": false
+    },
+    {
+      "link": "/terms-conditions/",
+      "label": "Algemene Voorwaarden",
       "submenu": [],
       "openInNewTab": false
     },
@@ -738,12 +744,6 @@
     {
       "link": "/play/",
       "label": "Cookiebeleid",
-      "submenu": [],
-      "openInNewTab": false
-    },
-    {
-      "link": "/play/",
-      "label": "Verantwoord gokken",
       "submenu": [],
       "openInNewTab": false
     }
@@ -876,9 +876,9 @@
     }
   ],
   "url": "spini-max-nl.nl",
-  "_generated_at": "2026-12-08T09:28:30.402Z",
+  "_generated_at": "2026-12-08T09:32:44.645Z",
   "_version": "1.0.0",
   "content_alt": "spinimax bonus",
-  "_last_deploy": "2026-12-08T09:28:31.151Z",
-  "_deploy_trigger": "js9q3h"
+  "_last_deploy": "2026-12-08T09:32:45.300Z",
+  "_deploy_trigger": "qtf5h4"
 }
