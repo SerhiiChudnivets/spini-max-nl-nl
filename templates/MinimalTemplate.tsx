@@ -1,10 +1,57 @@
 import React, { useEffect, useState } from 'react'
 import Head from 'next/head'
+import { renderSeoMarkup } from './seoMarkup'
+
+/**
+ * Ділить HTML-контент (поле content з Постмаксу) на <section> по H2:
+ * кожен H2 верхнього рівня + усе до наступного H2 → <section>. Контент до першого H2 лишається як є.
+ * H2, вкладені в інші блоки, не чіпаються. <section> без стилів — візуально нічого не змінюється.
+ */
+const H2_SECTION_VOID_TAGS = new Set([
+  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
+  'link', 'meta', 'param', 'source', 'track', 'wbr',
+])
+
+function wrapH2Sections(html: string): string {
+  if (!html || !/<h2[\s>]/i.test(html)) return html
+
+  // Позиції H2, що стоять на верхньому рівні контенту (глибина вкладеності 0)
+  const splitPoints: number[] = []
+  const tagRegex = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w:-]*)\b[^>]*?(\/?)>/g
+  let depth = 0
+  let match: RegExpExecArray | null
+
+  while ((match = tagRegex.exec(html)) !== null) {
+    if (match[0].startsWith('<!--')) continue
+    const isClosing = match[1] === '/'
+    const tag = match[2].toLowerCase()
+    const selfClosing = match[3] === '/' || H2_SECTION_VOID_TAGS.has(tag)
+
+    if (isClosing) {
+      depth = Math.max(0, depth - 1)
+    } else {
+      if (tag === 'h2' && depth === 0) splitPoints.push(match.index)
+      if (!selfClosing) depth += 1
+    }
+  }
+
+  if (splitPoints.length === 0) return html
+
+  let result = html.slice(0, splitPoints[0])
+  splitPoints.forEach((start, i) => {
+    const end = i + 1 < splitPoints.length ? splitPoints[i + 1] : html.length
+    result += `<section>${html.slice(start, end)}</section>`
+  })
+  return result
+}
+
 
 interface MediaFile {
   id?: number
   name?: string
   url?: string
+  alt?: string
+  alternativeText?: string
   formats?: any
 }
 
@@ -21,6 +68,8 @@ interface MenuItem {
 interface FooterImage {
   id?: number
   link?: string
+  alt?: string
+  image_alt?: string
   image?: string | MediaFile | MediaFile[] | null
 }
 
@@ -40,9 +89,11 @@ interface PageData {
   hero_subtitle?: string
   heroSubtitle?: string
   hero_badge?: string
+  heroBadge?: string
   heroImage?: string | MediaFile | MediaFile[] | null
   hero_image?: string | MediaFile | MediaFile[] | null
   cta_text?: string
+  ctaText?: string
   cta_link?: string
   login_text?: string
   register_text?: string
@@ -51,6 +102,7 @@ interface PageData {
   secondary_background?: string
   button_background?: string
   button_text?: string
+  button_text_color?: string
   text_color?: string
   color_highlight_text?: string
   color_main_btn_text?: string
@@ -62,6 +114,7 @@ interface PageData {
   footerImages?: FooterImage[]
   popup_logo?: any
   popup_text?: string
+  popupText?: string
   get_bonus_btn_text?: string
   logo?: any
   [key: string]: any
@@ -92,6 +145,7 @@ interface SiteData {
   secondary_background?: string
   button_background?: string
   button_text?: string
+  button_text_color?: string
   text_color?: string
   color_highlight_text?: string
   color_main_btn_text?: string
@@ -101,6 +155,7 @@ interface SiteData {
   footerImages?: FooterImage[]
   popup_logo?: any
   popup_text?: string
+  popupText?: string
   get_bonus_btn_text?: string
   html_head?: string
   htmlHead?: string
@@ -154,7 +209,7 @@ const styles = `
   }
   .btn-outline { background: transparent; border: 1px solid var(--primary); color: var(--primary); }
   .btn-outline:hover { background: var(--primary); color: var(--primary-foreground); }
-  .btn-primary { background: var(--button-bg); color: var(--primary-foreground); }
+  .btn-primary { background: var(--button-bg); color: var(--button-text-color); }
   .btn-primary:hover { opacity: 0.9; }
   .btn-lg { padding: 1rem 2rem; font-size: 1.125rem; }
   .btn-hero { background: var(--cta-bg); box-shadow: 0 0 30px hsla(var(--button-bg), 0.4); }
@@ -218,6 +273,30 @@ const styles = `
   .hero-description { color: var(--muted-foreground); margin-bottom: 2rem; }
 
   .content-section { padding: 2rem 0; background: var(--background); }
+
+  .faq-section { padding: 0 0 4rem 0; background: var(--background); }
+  .faq-section .content-wrapper { line-height: unset; }
+  .faq-title { font-size: 2rem; font-weight: 700; color: var(--primary); text-align: center; }
+  .faq-list { display: flex; flex-direction: column; gap: 1.5rem; }
+  .faq-item {
+    background: var(--card); border-radius: 1.75rem; padding: 1rem; cursor: pointer;
+    box-shadow: 0 0 5px var(--primary); transition: all 0.3s ease;
+  }
+  .faq-question {
+    font-size: 1.125rem; font-weight: 700; color: var(--primary);
+    display: flex; justify-content: space-between; align-items: center;
+    cursor: pointer; transition: background 0.3s ease;
+  }
+  .faq-question:hover { background-color: var(--secondary); }
+  .faq-answer {
+    padding: 0; color: var(--muted-foreground); line-height: 1.6;
+    height: 0; overflow: hidden; opacity: 0;
+    transition: height 0.3s ease-out, opacity 0.3s ease-out; max-height: 1000px;
+  }
+  .faq-answer.open { height: auto; opacity: 1; }
+  .faq-toggle-icon { display: flex; margin-left: 1rem; transition: transform 0.3s ease; }
+  .faq-toggle-icon svg { transition: transform 0.3s ease; }
+  .faq-toggle-icon.open { transform: rotate(180deg); }
   .content-wrapper {
     max-width: 56rem; margin: 0 auto; color: var(--foreground);
     line-height: 1.8; font-size: 1.125rem;
@@ -396,6 +475,7 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [showPopup, setShowPopup] = useState(false)
   const [isPopupDismissed, setIsPopupDismissed] = useState(false)
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null)
 
   const getMediaUrl = (media?: MediaFile | MediaFile[] | string | null) => {
     if (!media) return ''
@@ -403,6 +483,13 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
     if (Array.isArray(media) && media.length > 0) return media[0].url || ''
     if (typeof media === 'object' && 'url' in media) return media.url || ''
     return ''
+  }
+
+  const getMediaAlt = (media?: MediaFile | MediaFile[] | string | null, fallback = '') => {
+    if (!media) return fallback
+    if (typeof media === 'string') return fallback
+    if (Array.isArray(media)) return getMediaAlt(media[0], fallback)
+    return media.alt || media.alternativeText || media.name || fallback
   }
 
   const normalizeUrl = (url?: string) => {
@@ -468,16 +555,19 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
         const metaName = typeof attrs.name === 'string' ? attrs.name.toLowerCase() : ''
         const metaProperty = typeof attrs.property === 'string' ? attrs.property.toLowerCase() : ''
         const metaHttpEquiv = typeof attrs.httpEquiv === 'string' ? attrs.httpEquiv.toLowerCase() : ''
+        const metaContent = typeof attrs.content === 'string' ? attrs.content.toLowerCase() : ''
         const metaKey = metaName || metaProperty || metaHttpEquiv || (attrs.charSet ? 'charset' : '')
+        const metaDedupKey = metaKey ? `meta:${metaKey}:${metaContent}` : `meta:${key}`
         if (metaName === 'description') continue
-        if (metaKey && seenHeadTags.has(`meta:${metaKey}`)) continue
-        if (metaKey) seenHeadTags.add(`meta:${metaKey}`)
-        tags.push(<meta key={metaKey ? `meta:${metaKey}` : key} {...attrs} />)
+        if (seenHeadTags.has(metaDedupKey)) continue
+        seenHeadTags.add(metaDedupKey)
+        tags.push(<meta key={metaDedupKey} {...attrs} />)
       }
 
       if (tagName === 'link') {
         const linkRel = typeof attrs.rel === 'string' ? attrs.rel.toLowerCase() : ''
-        const linkKey = linkRel === 'canonical' ? 'link:canonical' : `link:${linkRel}:${attrs.href || key}`
+        const linkHreflang = typeof attrs.hrefLang === 'string' ? attrs.hrefLang : typeof attrs.hreflang === 'string' ? attrs.hreflang : ''
+        const linkKey = linkRel === 'canonical' ? 'link:canonical' : `link:${linkRel}:${linkHreflang.toLowerCase()}:${attrs.href || key}`
         if (seenHeadTags.has(linkKey)) continue
         seenHeadTags.add(linkKey)
         tags.push(<link key={linkKey} {...attrs} />)
@@ -503,6 +593,7 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
   const buttonBackground = page.button_background || site.button_background || '#f59e0b'
   const ctaBackground = page.cta_background || site.cta_background || buttonBackground
   const buttonText = page.button_text || site.button_text || '#1a202c'
+  const buttonTextColor = page.button_text_color || site.button_text_color || page.button_text || site.button_text || '#1a202c'
   const textColor = page.text_color || site.text_color || '#f7fafc'
   const colorHighlightText = page.color_highlight_text || site.color_highlight_text || '#f59e0b'
   const colorMainBtnText = page.color_main_btn_text || site.color_main_btn_text || '#fff'
@@ -512,8 +603,10 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
   const metaDescription = pageSeoDescription || extractMetaDescription(htmlHeadContent)
   const heroTitle = page.heroTitle || page.hero_title || site.heroTitle || site.hero_title || page.title || siteName
   const heroSubtitle = page.heroSubtitle || page.hero_subtitle || site.heroSubtitle || site.hero_subtitle || ''
-  const heroBadge = page.hero_badge || site.hero_badge || ''
-  const ctaText = page.cta_text || site.cta_text || ''
+  const pageHeroBadge = Object.prototype.hasOwnProperty.call(page, 'heroBadge') ? page.heroBadge : page.hero_badge
+  const heroBadge = typeof pageHeroBadge === 'string' ? pageHeroBadge.trim() : ''
+  const pageCtaText = [page.ctaText, page.cta_text].find((value) => typeof value === 'string' && value.trim())
+  const ctaText = pageCtaText || site.ctaText || site.cta_text || ''
   const redirectLink = page.cta_link || page.redirect_link || site.redirect_link || '/'
   const loginText = page.login_text || site.login_text
   const registerText = page.register_text || site.register_text
@@ -533,6 +626,12 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
     return () => window.removeEventListener('scroll', handleScroll)
   }, [isPopupDismissed])
 
+  const faqTitle = page.faqTitle || page.faq_title || site.faqTitle || site.faq_title
+  const pageFaqs = Array.isArray(page.faq) ? page.faq : Array.isArray(page.FAQ) ? page.FAQ : []
+  const siteFaqs = Array.isArray(site.faq) ? site.faq : Array.isArray(site.FAQ) ? site.FAQ : []
+  const faqs: { id?: number; question: string; answer: string }[] = pageFaqs.length > 0 ? pageFaqs : siteFaqs
+
+
   const replaceVariables = (content: string): string => {
     if (!content) return content
     return content.replace(/\{\{([^}]+)\}\}/g, (match, variableName) => {
@@ -546,11 +645,15 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
     })
   }
 
-  const processedContent = page.content ? replaceVariables(page.content) : site.content ? replaceVariables(site.content) : ''
+  const contentSource = page.content || site.content || ''
+  const processedContent = contentSource ? replaceVariables(contentSource) : ''
   const backgroundImage = getMediaUrl(page.heroImage || page.hero_image || site.heroImage || site.hero_image || site.main_background_img)
-  const popupLogo = getMediaUrl(page.popup_logo || site.popup_logo)
-  const popupText = page.popup_text || site.popup_text || page.tagline || site.tagline || ''
-  const popupButtonText = page.get_bonus_btn_text || site.get_bonus_btn_text || ctaText
+  const popupLogoSource = page.popup_logo || site.popup_logo
+  const popupLogo = getMediaUrl(popupLogoSource)
+  const pagePopupText = [page.popupText, page.popup_text].find((value) => typeof value === 'string' && value.trim())
+  const sitePopupText = [site.popupText, site.popup_text].find((value) => typeof value === 'string' && value.trim())
+  const popupText = pagePopupText || sitePopupText || page.tagline || site.tagline || ''
+  const popupButtonText = pageCtaText || page.get_bonus_btn_text || site.get_bonus_btn_text || ctaText
   const footerImagesSource = Array.isArray(page.footer_images) && page.footer_images.length > 0
     ? page.footer_images
     : Array.isArray(page.footerImages) && page.footerImages.length > 0
@@ -559,7 +662,11 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
         ? site.footer_images
         : site.footerImages || []
   const footerImages = footerImagesSource
-    .map((item) => ({ ...item, imageUrl: getMediaUrl(item.image || undefined) }))
+    .map((item, index) => ({
+      ...item,
+      imageUrl: getMediaUrl(item.image || undefined),
+      imageAlt: item.alt || item.image_alt || getMediaAlt(item.image || undefined, `Footer certification ${index + 1}`),
+    }))
     .filter((item) => item.imageUrl)
 
   const dynamicStyles = `
@@ -577,6 +684,7 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
       --button-bg: ${buttonBackground};
       --cta-bg: ${ctaBackground};
       --button-text: ${buttonText};
+      --button-text-color: ${buttonTextColor};
       --color-main-btn: ${colorMainBtnText};
     }
   `
@@ -584,12 +692,29 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
   return (
     <>
       <Head>
+        <meta charSet="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>{pageSeoTitle || page.title || site.site_name || site.name}</title>
         {metaDescription && <meta name="description" content={metaDescription} />}
         <meta name="robots" content={site.allow_indexing ? 'index,follow' : 'noindex,nofollow'} />
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
         {htmlHeadContent && renderHeadTags(htmlHeadContent)}
+        {renderSeoMarkup({
+          data,
+          isHomepage: Boolean(page.isHomepage),
+          slug: page.slug,
+          title: pageSeoTitle || page.title || site.site_name || site.name,
+          description: metaDescription,
+          h1: heroTitle,
+          logoSize: site.logo_size,
+          pageName: page.title,
+          lang: page.lang || data.language_code,
+          image: page.heroImage || page.hero_image || data.main_background_img,
+          createdAt: page.createdAt,
+          updatedAt: page.updatedAt,
+          htmlHead: htmlHeadContent,
+          faqs,
+          faqSchema: Boolean(site.faq_schema),
+        })}
       </Head>
       <style dangerouslySetInnerHTML={{ __html: dynamicStyles }} />
       <style dangerouslySetInnerHTML={{ __html: styles }} />
@@ -601,7 +726,7 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
               <div className="logo">
                 <a href={normalizeUrl(urlSite)}>
                   {getMediaUrl(page.logo || site.logo) ? (
-                    <img src={getMediaUrl(page.logo || site.logo)} alt={siteName} className="logo-image" />
+                    <img src={getMediaUrl(page.logo || site.logo)} alt={getMediaAlt(page.logo, getMediaAlt(site.logo, siteName))} className="logo-image" />
                   ) : (
                     <span className="logo-text">{siteName}</span>
                   )}
@@ -668,6 +793,7 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
           </div>
         </header>
 
+        <main>
         <section
           className="hero-section"
           style={{
@@ -704,10 +830,40 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
         {processedContent && (
           <section className="content-section">
             <div className="container">
-              <div className="content-wrapper" dangerouslySetInnerHTML={{ __html: processedContent }} />
+              <div className="content-wrapper" dangerouslySetInnerHTML={{ __html: wrapH2Sections(processedContent) }} />
             </div>
           </section>
         )}
+
+        {faqs.length > 0 && (
+          <section id="faq" className="faq-section">
+            <div className="container">
+              <div className="content-wrapper">
+                {faqTitle && <h2 className="faq-title">{faqTitle}</h2>}
+                <div className="faq-list">
+                  {faqs.map((item, index) => {
+                    const isOpen = openFaqIndex === index
+                    return (
+                      <div key={item.id || index} className="faq-item">
+                        <div className="faq-question" onClick={() => setOpenFaqIndex(isOpen ? null : index)}>
+                          {item.question}
+                          <span className={`faq-toggle-icon ${isOpen ? 'open' : ''}`}>
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="m6 9 6 6 6-6"></path>
+                            </svg>
+                          </span>
+                        </div>
+                        <div className={`faq-answer ${isOpen ? 'open' : ''}`}>{item.answer}</div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        </main>
 
         <footer>
           <div className="container">
@@ -716,7 +872,7 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
                 <div className="logo">
                   <a href={normalizeUrl(urlSite)}>
                     {getMediaUrl(page.logo || site.logo) ? (
-                      <img src={getMediaUrl(page.logo || site.logo)} alt={siteName} className="logo-image" />
+                      <img src={getMediaUrl(page.logo || site.logo)} alt={getMediaAlt(page.logo, getMediaAlt(site.logo, siteName))} className="logo-image" />
                     ) : (
                       <span className="logo-text">{siteName}</span>
                     )}
@@ -726,7 +882,7 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
                   {footerImages.length > 0 ? (
                     footerImages.map((item, index) => (
                       <a key={item.id || index} href={item.link || '#'} className="footer-certification-link" target="_blank" rel="nofollow">
-                        <img src={item.imageUrl} alt={`Footer certification ${index + 1}`} className="footer-certification-image" />
+                        <img src={item.imageUrl} alt={item.imageAlt} className="footer-certification-image" />
                       </a>
                     ))
                   ) : (
@@ -776,7 +932,7 @@ export default function MinimalTemplate({ page, site }: { page: PageData; site: 
               <div className="popup-content">
                 {popupLogo && (
                   <div className="logo">
-                    <img src={popupLogo} alt="Logo" className="logo-image" />
+                    <img src={popupLogo} alt={getMediaAlt(page.popup_logo, getMediaAlt(site.popup_logo, 'Logo'))} className="logo-image" />
                   </div>
                 )}
                 {popupText && <div className="popup-text">{popupText}</div>}
